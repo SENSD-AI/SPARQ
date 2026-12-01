@@ -120,6 +120,38 @@ class TestReportSections(unittest.TestCase):
 
 
 class TestReportBundle(unittest.TestCase):
+    def test_pdf_renders_inline_display_table_and_caption_math(self):
+        markdown = r"""# Equation report
+
+## Model $R^2$
+
+Estimate $\beta_1 = 5.6$ at a cost of \$10 to \$20. Literal code is `$x_i$`.
+
+$$
+\text{Rate} = \frac{x}{n} \times 100
+$$
+
+Table 1: Fit for $RPL\_THEMES$ at \$10–\$20.
+
+| Condition | Result |
+| --- | --- |
+| $x \ge 2$ | $95\%$ |
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            report_dir = organize_report(markdown, Path(directory))
+            assembled = (report_dir / "report.md").read_text()
+            self.assertEqual(assembled.count(r"Fit for $RPL\_THEMES$ at \$10–\$20."), 2)
+            pages = PdfReader(report_dir / "report.pdf").pages
+            text = " ".join(" ".join(page.extract_text() for page in pages).split())
+            self.assertIn("$10 to $20", text)
+            self.assertEqual(text.count("$10–$20"), 2)
+            self.assertIn("$x_i$", text)
+            for formula in ("$R^2$", r"$\beta_1", r"\frac{x}{n}", "$RPL", r"\ge", r"$95\%$"):
+                self.assertNotIn(formula, text)
+            self.assertFalse(any(page.images for page in pages))
+            for symbol in ("β", "≥", "×", "95%", "RPL_THEMES"):
+                self.assertIn(symbol, text)
+
     def test_bundle_embeds_image_preserves_data_and_has_working_contents_links(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

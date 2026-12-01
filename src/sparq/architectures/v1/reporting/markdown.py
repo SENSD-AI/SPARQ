@@ -5,6 +5,7 @@ from datetime import datetime
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
+from mdit_py_plugins.dollarmath import dollarmath_plugin
 from pydantic import BaseModel
 
 
@@ -22,7 +23,7 @@ class ReportMetadata(BaseModel):
 
 def _escape_markdown(text: str) -> str:
     """Keep recorded text literal, including questions containing Markdown images."""
-    escaped = re.sub(r"([\\`*_{}\[\]<>()#+\-.!|>~&])", r"\\\1", text)
+    escaped = re.sub(r"([\\`*_{}\[\]<>()#+\-.!|>~&$])", r"\\\1", text)
     return "  \n".join(escaped.splitlines())
 
 
@@ -46,18 +47,27 @@ def generate_report_header(metadata: ReportMetadata) -> str:
     return f"**User question**\n\n{_escape_markdown(metadata.question)}\n\n{details}"
 
 
-def inline_text(token: Token) -> str:
-    """Get visible inline text without Markdown formatting."""
-    return "".join(
-        " " if child.type in {"softbreak", "hardbreak"} else child.content
-        for child in token.children or []
-        if child.type in {"text", "code_inline", "softbreak", "hardbreak", "image"}
-    )
+def inline_text(token: Token, *, for_markdown: bool = False) -> str:
+    """Get inline text, preserving math and literal dollars in derived Markdown."""
+    parts = []
+    for child in token.children or []:
+        if child.type in {"softbreak", "hardbreak"}:
+            parts.append(" ")
+        elif child.type in {"math_inline", "math_inline_double"}:
+            parts.append(
+                f"{child.markup}{child.content}{child.markup}"
+                if for_markdown else child.content
+            )
+        elif child.type in {"text", "code_inline", "image"}:
+            parts.append(child.content.replace("$", r"\$") if for_markdown else child.content)
+    return "".join(parts)
 
 
 def parse_report(markdown: str) -> list[Token]:
     """Parse Markdown tables and assign consistent, unique heading anchors."""
-    tokens = MarkdownIt("commonmark", {"html": False}).enable("table").parse(markdown)
+    parser = MarkdownIt("commonmark", {"html": False}).enable("table")
+    parser.use(dollarmath_plugin, allow_labels=False, allow_space=False, double_inline=True)
+    tokens = parser.parse(markdown)
     used: set[str] = set()
     for index, token in enumerate(tokens):
         if token.type == "heading_open":
@@ -78,7 +88,7 @@ def generate_toc(markdown: str) -> str:
     tokens = parse_report(markdown)
     lines = [
         f"{'  ' * (int(token.tag[1]) - 2)}- "
-        f"[{inline_text(tokens[index + 1])}](#{token.attrGet('id')})"
+        f"[{inline_text(tokens[index + 1], for_markdown=True)}](#{token.attrGet('id')})"
         for index, token in enumerate(tokens)
         if token.type == "heading_open" and token.tag != "h1"
     ]
@@ -90,7 +100,7 @@ def _caption_list(markdown: str, kind: str) -> str:
     captions = []
     for index, token in enumerate(tokens):
         if token.type == "paragraph_open" and token.level == 0:
-            text = inline_text(tokens[index + 1])
+            text = inline_text(tokens[index + 1], for_markdown=True)
             if re.match(rf"^{kind}\s+\d+[.:]\s+", text):
                 captions.append(f"- {text}")
     return f"## List of {kind.lower()}s\n\n" + "\n".join(captions) if captions else ""

@@ -95,6 +95,9 @@ after its title; the aggregator must not also generate contents or figure/table 
 
 - Use one `# Title`, then `##` and `###` headings.
 - Use ordinary paragraphs, emphasis, links, lists, fenced code, and pipe tables.
+- Use `$...$` for inline equations and `$$...$$` for display equations. The PDF
+  typesets Matplotlib Mathtext equations with embedded fonts and vector rules.
+  Unsupported equations retain their TeX source.
 - Put each PNG/JPEG figure in a standalone image paragraph. The image destination
   is relative to `report/`: `![Trend](../executor/figures/trend.png)`. For spaces,
   use `![Trend](../executor/figures/trend%20plot.png)`. Filesystem tool calls still
@@ -106,7 +109,7 @@ after its title; the aggregator must not also generate contents or figure/table 
   sources are available. Bibliography generation does not retrieve sources or
   establish that citations support claims.
 
-Raw HTML, LaTeX mathematics, interactive figures, and remote images are outside
+Raw HTML, interactive figures, and remote images are outside
 the supported PDF subset. Local image paths must resolve within the run directory.
 The embedded Roboto font covers Latin, Greek, and Cyrillic text; it is not a
 universal font for every script.
